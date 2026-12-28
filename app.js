@@ -1,1616 +1,604 @@
-const STORAGE_KEY = "ufc-kuthiradam-tournament-v2";
-const DEFAULT_ROOM = "ufc-kuthiradam-2026";
+const STORAGE_KEY = "ufc-kuthiradam-club-ledger-v1";
+const LEGACY_TOURNAMENT_KEY = "ufc-kuthiradam-tournament-v2";
+const LEDGER_ID = "ufc-kuthiradam-main";
+const START_MONTH = "2027-01";
+const isManager =
+  new URLSearchParams(window.location.search).get("manage") === "subscriptions";
 
-const params = new URLSearchParams(window.location.search);
-const isViewer = params.get("mode") === "view";
-
-const defaultState = {
-  teams: Array.from({ length: 10 }, (_, i) => ({
-    id: `team-${i + 1}`,
-    name: `Team ${String(i + 1).padStart(2, "0")}`,
-    image: "",
-  })),
-  groups: { A: [], B: [] },
-  fixtures: { A: [], B: [] },
-  knockout: {
-    sf1: {
-      home: null,
-      away: null,
-      homeScore: "",
-      awayScore: "",
-      homeScorers: [],
-      awayScorers: [],
-      winner: null,
-    },
-    sf2: {
-      home: null,
-      away: null,
-      homeScore: "",
-      awayScore: "",
-      homeScorers: [],
-      awayScorers: [],
-      winner: null,
-    },
-    final: {
-      home: null,
-      away: null,
-      homeScore: "",
-      awayScore: "",
-      homeScorers: [],
-      awayScorers: [],
-      winner: null,
-    },
-  },
-};
-
-const ROOM_ID =
-  (params.get("tournament") || DEFAULT_ROOM)
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]/g, "-")
-    .slice(0, 80) || DEFAULT_ROOM;
-
-let state = loadLocalState();
-let activeGroup = "A";
-let cloudClient = null;
-let realtimeChannel = null;
-let cloudReady = false;
-let cloudSyncTimer = null;
-let applyingRemoteState = false;
+const initialMembers = [
+  { id: "jamsheer", name: "Jamsheer", role: "President" },
+  { id: "ponnuttan", name: "Ponnuttan", role: "Vice President" },
+  { id: "ajmal", name: "Ajmal", role: "Secretary" },
+  { id: "bhagyaraj-unni", name: "Bhagyaraj Unni", role: "Joint Secretary" },
+  { id: "risham", name: "Risham", role: "Treasurer" },
+  { id: "sujin", name: "Sujin", role: "Treasurer" },
+  { id: "navas", name: "Navas", role: "Executive Member" },
+  { id: "manu", name: "Manu", role: "Executive Member" },
+  { id: "nasif", name: "Nasif", role: "Executive Member" },
+  { id: "nisar", name: "Nisar", role: "Executive Member" },
+  { id: "afsal", name: "Afsal", role: "Executive Member" },
+  { id: "anu", name: "Anu", role: "Executive Member" },
+  { id: "faheem", name: "Faheem", role: "Executive Member" },
+  { id: "sali", name: "Sali", role: "Executive Member" },
+];
 
 const $ = (selector) => document.querySelector(selector);
-const $$ = (selector) => [...document.querySelectorAll(selector)];
+const today = new Date();
+const actualCurrentMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
+const currentMonth =
+  actualCurrentMonth < START_MONTH ? START_MONTH : actualCurrentMonth;
 
-/* =========================================================
-   VIEWER MODE
-   ========================================================= */
-
-function blockViewerEdit(message = "Viewer mode: editing is disabled.") {
-  if (!isViewer) return false;
-
-  toast(message);
-  return true;
-}
-
-function applyViewerMode() {
-  if (!isViewer) return;
-
-  // Disable team name + image inputs
-  $$("#teamGrid input").forEach((el) => {
-    el.disabled = true;
-  });
-
-  // Disable tournament management buttons
-  [
-    "#saveTeamsBtn",
-    "#fillDemoBtn",
-    "#drawGroupsBtn",
-    "#regenerateFixturesBtn",
-    "#resetBtn",
-  ].forEach((selector) => {
-    const el = $(selector);
-
-    if (el) {
-      el.disabled = true;
-      el.style.opacity = "0.45";
-      el.style.cursor = "not-allowed";
+function loadState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (saved && Array.isArray(saved.members) && saved.payments) {
+      return normalizeState(saved);
     }
-  });
-
-  // Disable group-stage score editing
-  $$(
-    "#rounds .score-input, #rounds .scorer-input, #rounds .save-match",
-  ).forEach((el) => {
-    el.disabled = true;
-    el.style.opacity = "0.55";
-    el.style.cursor = "not-allowed";
-  });
-
-  // Disable semi-final/final score editing
-  $$("#bracket input, #bracket button[data-ko-save]").forEach((el) => {
-    el.disabled = true;
-    el.style.opacity = "0.55";
-    el.style.cursor = "not-allowed";
-  });
-}
-
-/* ========================================================= */
-
-function clone(obj) {
-  return JSON.parse(JSON.stringify(obj));
-}
-
-function normalizeState(parsed) {
-  const base = clone(defaultState);
-
-  if (!parsed || typeof parsed !== "object") return base;
+  } catch {
+    // Start with the committee roster if this device has no saved ledger.
+  }
 
   return {
-    ...base,
-    ...parsed,
-    teams:
-      Array.isArray(parsed.teams) && parsed.teams.length === 10
-        ? parsed.teams
-        : base.teams,
-    groups: { ...base.groups, ...(parsed.groups || {}) },
-    fixtures: { ...base.fixtures, ...(parsed.fixtures || {}) },
-    knockout: { ...base.knockout, ...(parsed.knockout || {}) },
+    members: initialMembers.map((member) => ({
+      ...member,
+      joinMonth: START_MONTH,
+    })),
+    payments: {},
   };
 }
 
-function loadLocalState() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
+function normalizeState(value) {
+  const members =
+    value && Array.isArray(value.members) && value.members.length
+      ? value.members
+      : initialMembers;
 
-    return saved ? normalizeState(JSON.parse(saved)) : clone(defaultState);
-  } catch {
-    return clone(defaultState);
-  }
+  return {
+    members: members.map((member) => ({
+      ...member,
+      joinMonth:
+        /^\d{4}-(0[1-9]|1[0-2])$/.test(member.joinMonth || "") &&
+        member.joinMonth >= START_MONTH
+          ? member.joinMonth
+          : START_MONTH,
+    })),
+    payments:
+      value && value.payments && typeof value.payments === "object"
+        ? value.payments
+        : {},
+  };
 }
 
-function localPersist() {
+let state = loadState();
+let activeMonth = currentMonth;
+let cloudClient = null;
+let cloudReady = false;
+
+// Clear the old local tournament cache now that this site is a club ledger.
+try {
+  localStorage.removeItem(LEGACY_TOURNAMENT_KEY);
+} catch {
+  // Storage may be unavailable in private browsing.
+}
+
+function persist() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
-    /* cache is optional */
+    toast("Could not save on this device. Check browser storage settings.");
   }
 }
 
-function setSyncStatus(text, mode = "") {
-  const el = $("#syncStatus");
-
-  if (el) el.textContent = text;
-
-  const saveText = $("#saveStateText");
-
-  if (saveText) saveText.textContent = text;
-
-  const dot = $(".save-state i");
-
-  if (dot) dot.className = mode ? mode : "";
+function setCloudStatus(message, mode = "") {
+  const status = $("#cloudStatus");
+  status.textContent = message;
+  status.dataset.mode = mode;
 }
 
-function persist(message = "Saved locally", syncCloud = true) {
-  localPersist();
-
-  setSyncStatus(message, cloudReady ? "live" : "local");
-
-  if (syncCloud && cloudReady && !applyingRemoteState) {
-    queueCloudSync();
-  }
-}
-
-function queueCloudSync() {
-  clearTimeout(cloudSyncTimer);
-
-  setSyncStatus("Saving to shared tournament…", "syncing");
-
-  cloudSyncTimer = setTimeout(syncStateToCloud, 350);
+function cloneState(value) {
+  return JSON.parse(JSON.stringify(value));
 }
 
 async function syncStateToCloud() {
-  // Viewer must never write to Supabase
-  if (isViewer) return;
-
-  if (!cloudClient || !cloudReady || applyingRemoteState) {
-    return;
+  if (!cloudClient || !cloudReady || !isManager) {
+    setCloudStatus(
+      "Open the manager URL and wait for the ledger to load before saving.",
+      "error",
+    );
+    return false;
   }
 
-  setSyncStatus("Saving to shared tournament…", "syncing");
-
-  const payload = {
-    tournament_id: ROOM_ID,
-    state,
-    updated_at: new Date().toISOString(),
-  };
-
-  const { error } = await cloudClient
-    .from("ufc_tournaments")
-    .upsert(payload, { onConflict: "tournament_id" });
-
-  if (error) {
-    console.error("Supabase sync error:", error);
-
-    setSyncStatus("Cloud sync failed · local cache active", "error");
-
-    toast("Cloud sync failed. Check Supabase setup.");
-
-    return;
+  setCloudStatus("Saving changes to the shared ledger…", "loading");
+  try {
+    const { error } = await cloudClient.from("club_ledgers").upsert(
+      {
+        ledger_id: LEDGER_ID,
+        data: state,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "ledger_id" },
+    );
+    if (error) throw error;
+  } catch (error) {
+    console.error("Supabase ledger sync error:", error);
+    setCloudStatus(
+      "Cloud save failed. The shared record was not changed.",
+      "error",
+    );
+    return false;
   }
 
-  setSyncStatus("Live · synced across devices", "live");
+  setCloudStatus("Saved to the shared club ledger.", "connected");
+  return true;
 }
 
-async function initCloud() {
-  const cfg = window.UFC_SUPABASE_CONFIG || {};
-
-  if (
-    !cfg.url ||
-    !cfg.anonKey ||
-    cfg.url.includes("YOUR_SUPABASE") ||
-    cfg.anonKey.includes("YOUR-")
-  ) {
-    setSyncStatus(
-      "Local mode · add Supabase config to enable sharing",
-      "local",
-    );
-
-    return;
-  }
-
-  if (!window.supabase?.createClient) {
-    setSyncStatus("Supabase library unavailable · local mode", "local");
-
-    return;
-  }
-
+async function loadCloudState() {
+  setCloudStatus("Loading the shared ledger from Supabase…", "loading");
   try {
-    cloudClient = window.supabase.createClient(cfg.url, cfg.anonKey);
-
-    cloudReady = true;
-
-    setSyncStatus("Loading shared tournament…", "syncing");
-
     const { data, error } = await cloudClient
-      .from("ufc_tournaments")
-      .select("state, updated_at")
-      .eq("tournament_id", ROOM_ID)
+      .from("club_ledgers")
+      .select("data")
+      .eq("ledger_id", LEDGER_ID)
       .maybeSingle();
 
     if (error) throw error;
 
-    if (data?.state) {
-      applyingRemoteState = true;
-
-      state = normalizeState(data.state);
-
-      localPersist();
-
-      applyingRemoteState = false;
-
-      renderAll();
-    } else if (!isViewer) {
-      // Only organizer can create tournament
-      await syncStateToCloud();
+    if (data?.data) {
+      state = normalizeState(data.data);
     } else {
-      setSyncStatus("Viewer mode · waiting for tournament data", "live");
+      // On first use, seed the shared row from this browser's saved roster.
+      const { error: saveError } = await cloudClient
+        .from("club_ledgers")
+        .insert({
+          ledger_id: LEDGER_ID,
+          data: state,
+          updated_at: new Date().toISOString(),
+        });
+      if (saveError?.code === "23505") {
+        const { data: latest, error: reloadError } = await cloudClient
+          .from("club_ledgers")
+          .select("data")
+          .eq("ledger_id", LEDGER_ID)
+          .single();
+        if (reloadError) throw reloadError;
+        if (latest?.data) state = normalizeState(latest.data);
+      } else if (saveError) {
+        throw saveError;
+      }
     }
 
-    subscribeToRealtime();
-
-    setSyncStatus("Live · synced across devices", "live");
+    cloudReady = true;
+    persist();
+    renderAll();
+    $("#trackerCard").hidden = false;
+    $("#monthlyTotal").hidden = false;
+    $("#copyManagerLinkBtn").hidden = !isManager;
+    $("#accessTitle").textContent = isManager
+      ? "Manager link active"
+      : "Shared club ledger";
+    $("#accessDescription").textContent = isManager
+      ? "Manager mode is active. Add members, mark payments, and submit each month’s record."
+      : "Read-only view. Use the club manager URL to add members or update payment records.";
+    setCloudStatus("Connected · shared subscription data loaded.", "connected");
   } catch (error) {
-    console.error("Cloud initialization error:", error);
-
-    cloudClient = null;
-
-    setSyncStatus("Cloud unavailable · local cache active", "error");
-
-    toast("Could not connect to shared tournament. Local mode is active.");
+    console.error("Supabase ledger load error:", error);
+    cloudReady = false;
+    setCloudStatus(
+      "Could not load the shared ledger. Check Supabase table and access policies.",
+      "error",
+    );
   }
 }
 
-function subscribeToRealtime() {
-  if (!cloudClient) return;
+async function initCloud() {
+  const config = window.UFC_SUPABASE_CONFIG || {};
+  if (!config.url || !config.anonKey || !window.supabase?.createClient) {
+    setCloudStatus(
+      "Supabase is not configured. See SUPABASE_SETUP.md for setup steps.",
+      "error",
+    );
+    return;
+  }
 
-  realtimeChannel = cloudClient
-    .channel(`ufc-tournament-${ROOM_ID}`)
-    .on(
-      "postgres_changes",
-      {
-        event: "*",
-        schema: "public",
-        table: "ufc_tournaments",
-        filter: `tournament_id=eq.${ROOM_ID}`,
-      },
-
-      (payload) => {
-        if (!payload.new?.state) return;
-
-        applyingRemoteState = true;
-
-        state = normalizeState(payload.new.state);
-
-        localPersist();
-
-        renderAll();
-
-        applyingRemoteState = false;
-
-        setSyncStatus("Live · updated from another device", "live");
-      },
-    )
-    .subscribe((status) => {
-      if (status === "SUBSCRIBED") {
-        setSyncStatus("Live · synced across devices", "live");
-      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-        setSyncStatus("Realtime disconnected · refreshing manually", "error");
-      }
-    });
+  try {
+    cloudClient = window.supabase.createClient(config.url, config.anonKey);
+    await loadCloudState();
+  } catch (error) {
+    console.error("Supabase initialization error:", error);
+    cloudReady = false;
+    setCloudStatus(
+      "Could not connect to Supabase. Check the project URL and publishable key.",
+      "error",
+    );
+  }
 }
 
-function toast(message) {
-  const el = $("#toast");
-
-  el.textContent = message;
-
-  el.classList.add("show");
-
-  clearTimeout(toast.timer);
-
-  toast.timer = setTimeout(() => el.classList.remove("show"), 2300);
-}
-
-function initials(name) {
-  return (name || "?")
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((x) => x[0])
-    .join("")
-    .toUpperCase();
-}
-
-function avatarHTML(team, className = "") {
-  if (!team) return `<div class="team-mini-avatar ${className}">?</div>`;
-
-  return team.image
-    ? `<img class="${className}" src="${team.image}" alt="${escapeHtml(team.name)} crest">`
-    : `<div class="team-mini-avatar ${className}">${escapeHtml(initials(team.name))}</div>`;
-}
-
-function escapeHtml(str) {
-  return String(str).replace(
-    /[&<>'"]/g,
-    (c) =>
+function escapeHtml(value) {
+  return String(value).replace(
+    /[&<>"']/g,
+    (char) =>
       ({
         "&": "&amp;",
         "<": "&lt;",
         ">": "&gt;",
-        "'": "&#39;",
         '"': "&quot;",
-      })[c],
+        "'": "&#39;",
+      })[char],
   );
 }
 
-function getTeam(id) {
-  return state.teams.find((t) => t.id === id);
+function initials(name) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase();
 }
 
-function getTeamById(id) {
-  return state.teams.find((t) => t.id === id) || null;
+function formatMoney(amount) {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  }).format(amount);
 }
 
-function validTeams() {
-  return state.teams.every((t) => t.name.trim());
+function toast(message) {
+  const element = $("#toast");
+  element.textContent = message;
+  element.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => element.classList.remove("show"), 2600);
 }
 
-/* =========================================================
-   TEAMS
-   ========================================================= */
+let removeMemberConfirmationResolve = null;
 
-function renderTeams() {
-  $("#teamGrid").innerHTML = state.teams
-    .map(
-      (team, i) => `
-    <div class="team-card">
+function confirmMemberRemoval(memberName, monthLabel) {
+  const dialog = $("#removeMemberDialog");
+  $("#removeMemberDescription").textContent =
+    `${memberName} will be removed from the roster starting ${monthLabel}. Earlier rosters and saved payment totals will be kept.`;
+  dialog.returnValue = "";
 
-      <span class="team-number">
-        ${String(i + 1).padStart(2, "0")}
-      </span>
+  return new Promise((resolve) => {
+    removeMemberConfirmationResolve = resolve;
+    dialog.showModal();
+  });
+}
 
-      <div
-        class="avatar-upload"
-        title="Upload team image"
-      >
+$("#cancelRemoveMemberBtn").addEventListener("click", () => {
+  $("#removeMemberDialog").close("cancel");
+});
 
-        ${
-          team.image
-            ? `<img src="${team.image}" alt="${escapeHtml(team.name)}">`
-            : `<span>${escapeHtml(initials(team.name))}</span>`
-        }
+$("#confirmRemoveMemberBtn").addEventListener("click", () => {
+  $("#removeMemberDialog").close("remove");
+});
 
-        <input
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          data-team-image="${team.id}"
-          aria-label="Upload image for ${escapeHtml(team.name)}"
-        >
+$("#removeMemberDialog").addEventListener("close", (event) => {
+  const resolve = removeMemberConfirmationResolve;
+  removeMemberConfirmationResolve = null;
+  resolve?.(event.target.returnValue === "remove");
+});
 
-      </div>
+$("#removeMemberDialog").addEventListener("click", (event) => {
+  if (event.target === event.currentTarget) {
+    event.currentTarget.close("cancel");
+  }
+});
 
-      <label for="name-${team.id}">
-        TEAM NAME
-      </label>
-
-      <input
-        id="name-${team.id}"
-        type="text"
-        maxlength="30"
-        value="${escapeHtml(team.name)}"
-        data-team-name="${team.id}"
-        autocomplete="off"
-      >
-
-    </div>
-  `,
-    )
-    .join("");
-
-  $$("#teamGrid [data-team-name]").forEach((input) =>
-    input.addEventListener("input", (e) => {
-      const team = getTeam(e.target.dataset.teamName);
-
-      team.name = e.target.value;
-
-      persist("Team changes syncing…");
-
-      renderGroups();
-      renderFixtures();
-      renderStandings();
-      renderBracket();
-    }),
+function getMembersForMonth(month = activeMonth) {
+  return state.members.filter(
+    (member) =>
+      (member.joinMonth || START_MONTH) <= month &&
+      (!member.leftMonth || month < member.leftMonth),
   );
-
-  $$("#teamGrid [data-team-image]").forEach((input) =>
-    input.addEventListener("change", handleImage),
-  );
-
-  applyViewerMode();
 }
 
-function compressImage(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-
-    reader.onerror = reject;
-
-    reader.onload = () => {
-      const img = new Image();
-
-      img.onerror = reject;
-
-      img.onload = () => {
-        const max = 420;
-
-        const scale = Math.min(1, max / Math.max(img.width, img.height));
-
-        const canvas = document.createElement("canvas");
-
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-
-        const ctx = canvas.getContext("2d");
-
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-        resolve(canvas.toDataURL("image/webp", 0.72));
+function getSavedRecord(month = activeMonth) {
+  const record = state.payments[month];
+  return record && Array.isArray(record.paidIds)
+    ? {
+        paidIds: record.paidIds,
+        fee: Number(record.fee) || 0,
+        expense: Number(record.expense) || 0,
+        memberCount: Number.isFinite(Number(record.memberCount))
+          ? Number(record.memberCount)
+          : getMembersForMonth(month).length,
+      }
+    : {
+        paidIds: [],
+        fee: 0,
+        expense: 0,
+        memberCount: getMembersForMonth(month).length,
       };
-
-      img.src = reader.result;
-    };
-
-    reader.readAsDataURL(file);
-  });
 }
 
-async function handleImage(e) {
-  if (blockViewerEdit("Viewer mode: team images cannot be changed.")) return;
-
-  const file = e.target.files[0];
-
-  if (!file) return;
-
-  if (file.size > 8 * 1024 * 1024) {
-    toast("Please choose an image under 8 MB.");
-
-    return;
-  }
-
-  try {
-    const team = getTeam(e.target.dataset.teamImage);
-
-    team.image = await compressImage(file);
-
-    persist("Team image syncing…");
-
-    renderTeams();
-    renderGroups();
-    renderFixtures();
-    renderStandings();
-    renderBracket();
-
-    toast("Team image saved and synced.");
-  } catch {
-    toast("Could not process that image.");
-  }
-}
-
-function saveTeams() {
-  if (blockViewerEdit("Viewer mode: teams cannot be edited.")) return;
-
-  if (!validTeams()) {
-    toast("Please enter all 10 team names first.");
-
-    return;
-  }
-
-  persist("Teams saved · syncing…");
-
-  toast("All team details saved.");
-}
-
-function fillDemo() {
-  if (blockViewerEdit("Viewer mode: teams cannot be changed.")) return;
-
-  const names = [
-    "ALPHA UNITED",
-    "BLACK PANTHERS",
-    "EMPIRE FC",
-    "ROYAL STRIKES",
-    "TARGARIAN FC",
-    "BLITZ FC",
-    "NOVA FC",
-    "ROVERS FC",
-    "TITAN FC",
-    "VIKINGS FC",
-  ];
-
-  state.teams.forEach((team, i) => {
-    team.name = names[i];
-  });
-
-  persist("Demo teams syncing…");
-
-  renderAll();
-
-  toast("Demo teams loaded — edit them anytime.");
-}
-
-/* =========================================================
-   FIXTURE GENERATION
-   ========================================================= */
-
-function makeFiveTeamFixtures(teamIds) {
-  // Team order is preserved.
-  // NO randomisation.
-
-  const a = [...teamIds];
-
-  const schedule = [
-    [
-      [0, 1],
-      [2, 3],
-    ],
-    [
-      [0, 2],
-      [3, 4],
-    ],
-    [
-      [0, 3],
-      [1, 4],
-    ],
-    [
-      [0, 4],
-      [1, 2],
-    ],
-    [
-      [1, 3],
-      [2, 4],
-    ],
-  ];
-
-  return schedule.map((round) =>
-    round.map(([x, y]) => ({
-      home: a[x],
-      away: a[y],
-      homeScore: "",
-      awayScore: "",
-      homeScorers: [],
-      awayScorers: [],
-      played: false,
-    })),
-  );
-}
-
-function drawGroups() {
-  if (blockViewerEdit("Viewer mode: groups cannot be changed.")) return;
-
-  if (!validTeams()) {
-    toast("Enter all 10 team names before drawing groups.");
-
-    document.querySelector("#setup").scrollIntoView({
-      behavior: "smooth",
-    });
-
-    return;
-  }
-
-  // First 5 → Group A
-  // Next 5 → Group B
-
-  const teams = state.teams.map((t) => t.id);
-
-  state.groups.A = teams.slice(0, 5);
-
-  state.groups.B = teams.slice(5, 10);
-
-  state.fixtures.A = makeFiveTeamFixtures(state.groups.A);
-
-  state.fixtures.B = makeFiveTeamFixtures(state.groups.B);
-
-  state.knockout = clone(defaultState.knockout);
-
-  persist("Groups drawn · syncing…");
-
-  renderAll();
-
-  $("#drawHint").textContent =
-    "Groups drawn in entry order. First 5 teams are in Group A; next 5 are in Group B.";
-
-  toast("Groups drawn: first 5 → Group A, next 5 → Group B!");
-
-  document.querySelector("#groups").scrollIntoView({
-    behavior: "smooth",
-  });
-}
-
-function regenerateFixtures() {
-  if (blockViewerEdit("Viewer mode: fixtures cannot be regenerated.")) return;
-
-  if (!state.groups.A.length || !state.groups.B.length) {
-    toast("Draw the groups first.");
-
-    return;
-  }
-
-  state.fixtures.A = makeFiveTeamFixtures(state.groups.A);
-
-  state.fixtures.B = makeFiveTeamFixtures(state.groups.B);
-
-  state.knockout = clone(defaultState.knockout);
-
-  persist("Fixtures regenerated · syncing…");
-
-  renderAll();
-
-  toast(
-    `Group ${activeGroup} fixtures regenerated. All previous scores were cleared.`,
-  );
-}
-
-/* =========================================================
-   GROUPS
-   ========================================================= */
-
-function renderGroups() {
-  const hasGroups = state.groups.A.length === 5 && state.groups.B.length === 5;
-
-  $("#groupsGrid").innerHTML = hasGroups
-    ? ["A", "B"]
-        .map((group) => {
-          const ids = state.groups[group];
-
-          return `
-              <div class="group-card">
-
-                <div class="group-card-head">
-                  <h3>GROUP ${group}</h3>
-                  <span>${ids.length} TEAMS</span>
-                </div>
-
-                <div class="group-team-list">
-
-                  ${ids
-                    .map((id) => {
-                      const t = getTeamById(id);
-
-                      return `
-                        <div class="group-team">
-
-                          ${avatarHTML(t)}
-
-                          <div title="${escapeHtml(t.name)}">
-                            ${escapeHtml(t.name)}
-                          </div>
-
-                        </div>
-                      `;
-                    })
-                    .join("")}
-
-                </div>
-
-              </div>
-            `;
-        })
-        .join("")
-    : `
-        <div
-          class="empty-state"
-          style="grid-column:1/-1"
-        >
-          Your two groups will appear here after the official draw.
-        </div>
-      `;
-}
-
-/* =========================================================
-   GROUP FIXTURES
-   ========================================================= */
-
-function renderFixtures() {
-  const rounds = state.fixtures[activeGroup] || [];
-
-  $("#rounds").innerHTML = rounds.length
-    ? rounds
-        .map(
-          (games, ri) => `
-              <div class="round-card">
-
-                <div class="round-head">
-                  <b>Matchday ${ri + 1}</b>
-                  <span>${games.length} FIXTURES</span>
-                </div>
-
-                <div class="match-list">
-
-                  ${games
-                    .map((match, mi) => renderMatch(match, ri, mi))
-                    .join("")}
-
-                </div>
-
-              </div>
-            `,
-        )
-        .join("")
-    : `
-        <div class="empty-state">
-          Draw the groups to generate your round-robin fixtures.
-        </div>
-      `;
-
-  $$("#rounds .save-match").forEach((btn) =>
-    btn.addEventListener("click", () =>
-      saveMatch(Number(btn.dataset.round), Number(btn.dataset.match)),
-    ),
-  );
-
-  applyViewerMode();
-}
-
-function renderMatch(match, ri, mi) {
-  const home = getTeam(match.home);
-
-  const away = getTeam(match.away);
-
-  return `
-    <div class="match">
-
-      <div class="team-side left">
-        <div class="team-meta">
-          ${avatarHTML(home)}
-          <span>
-            ${escapeHtml(home?.name || "TBD")}
-          </span>
-        </div>
-        <input
-          class="scorer-input scorer-input-home"
-          id="scorers-${activeGroup}-${ri}-${mi}-h"
-          type="text"
-          placeholder="Goal scorers"
-          value="${(match.homeScorers || []).join(", ")}" 
-          aria-label="Home scorers"
-        >
-      </div>
-
-      <div class="score-box">
-
-        <div class="score-row">
-          <input
-            class="score-input"
-            id="score-${activeGroup}-${ri}-${mi}-h"
-            inputmode="numeric"
-            pattern="[0-9]*"
-            maxlength="2"
-            value="${match.homeScore}"
-            aria-label="Home score"
-          >
-
-          <span class="score-sep">:</span>
-
-          <input
-            class="score-input"
-            id="score-${activeGroup}-${ri}-${mi}-a"
-            inputmode="numeric"
-            pattern="[0-9]*"
-            maxlength="2"
-            value="${match.awayScore}"
-            aria-label="Away score"
-          >
-        </div>
-
-        <!-- scorers moved to team sides -->
-
-      </div>
-
-      <div class="team-side right">
-        <div class="team-meta">
-          <span>
-            ${escapeHtml(away?.name || "TBD")}
-          </span>
-
-          ${avatarHTML(away)}
-        </div>
-
-        <input
-          class="scorer-input scorer-input-away"
-          id="scorers-${activeGroup}-${ri}-${mi}-a"
-          type="text"
-          placeholder="Goal scorers"
-          value="${(match.awayScorers || []).join(", ")}" 
-          aria-label="Away scorers"
-        >
-
-      </div>
-
-      <div class="match-status">
-
-        ${match.played ? "Result saved" : "Enter result"}
-
-        ·
-
-        <button
-          class="save-match"
-          data-round="${ri}"
-          data-match="${mi}"
-        >
-          ${match.played ? "Update" : "Save"}
-        </button>
-
-      </div>
-
-    </div>
-  `;
-}
-
-function saveMatch(ri, mi) {
-  if (blockViewerEdit("Viewer mode: scores cannot be edited.")) return;
-
-  const match = state.fixtures[activeGroup][ri][mi];
-
-  const h = $(`#score-${activeGroup}-${ri}-${mi}-h`).value.trim();
-
-  const a = $(`#score-${activeGroup}-${ri}-${mi}-a`).value.trim();
-
-  if (h === "" || a === "" || Number(h) < 0 || Number(a) < 0) {
-    toast("Enter both scores first.");
-
-    return;
-  }
-
-  match.homeScore = Number(h);
-
-  match.awayScore = Number(a);
-
-  // parse scorer inputs (comma separated list)
-  try {
-    const hs = document
-      .getElementById(`scorers-${activeGroup}-${ri}-${mi}-h`)
-      ?.value.trim();
-
-    const as = document
-      .getElementById(`scorers-${activeGroup}-${ri}-${mi}-a`)
-      ?.value.trim();
-
-    match.homeScorers = hs
-      ? hs
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : [];
-
-    match.awayScorers = as
-      ? as
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : [];
-  } catch (e) {
-    match.homeScorers = match.homeScorers || [];
-    match.awayScorers = match.awayScorers || [];
-  }
-
-  match.played = true;
-
-  state.knockout.sf1.winner = null;
-
-  state.knockout.sf2.winner = null;
-
-  state.knockout.final.winner = null;
-
-  persist("Result saved · syncing…");
-
-  renderFixtures();
-  renderStandings();
-  renderBracket();
-
-  toast("Result saved — standings updated for everyone.");
-}
-
-/* =========================================================
-   STANDINGS
-   ========================================================= */
-
-function getStandings(group) {
-  const rows = state.groups[group].map((id) => ({
-    id,
-    team: getTeam(id),
-    p: 0,
-    w: 0,
-    d: 0,
-    l: 0,
-    gf: 0,
-    ga: 0,
-    gd: 0,
-    pts: 0,
-  }));
-
-  const map = Object.fromEntries(rows.map((r) => [r.id, r]));
-
-  (state.fixtures[group] || []).flat().forEach((m) => {
-    if (!m.played) return;
-
-    const h = map[m.home];
-
-    const a = map[m.away];
-
-    if (!h || !a) return;
-
-    const hs = Number(m.homeScore);
-
-    const as = Number(m.awayScore);
-
-    h.p++;
-    a.p++;
-
-    h.gf += hs;
-    h.ga += as;
-
-    a.gf += as;
-    a.ga += hs;
-
-    if (hs > as) {
-      h.w++;
-      h.pts += 3;
-      a.l++;
-    } else if (hs < as) {
-      a.w++;
-      a.pts += 3;
-      h.l++;
-    } else {
-      h.d++;
-      a.d++;
-
-      h.pts++;
-      a.pts++;
-    }
-  });
-
-  rows.forEach((r) => (r.gd = r.gf - r.ga));
-
-  rows.sort(
-    (a, b) =>
-      b.pts - a.pts ||
-      b.gd - a.gd ||
-      b.gf - a.gf ||
-      a.team.name.localeCompare(b.team.name),
-  );
-
-  return rows;
-}
-
-function renderStandings() {
-  $("#standingsGrid").innerHTML = ["A", "B"]
-    .map((group) => {
-      const rows = getStandings(group);
-
+function renderPayments() {
+  const record = getSavedRecord();
+  const members = getMembersForMonth();
+  const paidIds = new Set(record.paidIds);
+  const list = $("#paymentList");
+
+  list.innerHTML = members
+    .map((member) => {
+      const paid = paidIds.has(member.id);
       return `
-          <div class="table-card">
-
-            <div class="table-head">
-
-              <h3>
-                GROUP ${group}
-              </h3>
-
-              <span>
-                TOP 2 QUALIFY
-              </span>
-
-            </div>
-
-            <div class="table-wrap">
-
-              <table>
-
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>TEAM</th>
-                    <th>P</th>
-                    <th>W</th>
-                    <th>D</th>
-                    <th>L</th>
-                    <th>GD</th>
-                    <th>PTS</th>
-                  </tr>
-                </thead>
-
-                <tbody>
-
-                  ${rows
-                    .map(
-                      (r, i) => `
-                        <tr>
-
-                          <td class="rank ${i < 2 ? "top" : ""}">
-                            ${i + 1}
-                          </td>
-
-                          <td>
-
-                            <div class="table-team">
-
-                              ${avatarHTML(r.team)}
-
-                              <span>
-                                ${escapeHtml(r.team.name)}
-                              </span>
-
-                            </div>
-
-                          </td>
-
-                          <td>${r.p}</td>
-                          <td>${r.w}</td>
-                          <td>${r.d}</td>
-                          <td>${r.l}</td>
-
-                          <td>
-                            ${r.gd > 0 ? "+" + r.gd : r.gd}
-                          </td>
-
-                          <td class="pts">
-                            ${r.pts}
-                          </td>
-
-                        </tr>
-                      `,
-                    )
-                    .join("")}
-
-                </tbody>
-
-              </table>
-
-            </div>
-
-          </div>
-        `;
+      <div class="payment-row ${paid ? "is-paid" : ""}">
+        <label class="payment-row-main" for="paid-${escapeHtml(member.id)}">
+          <span class="payment-member">
+            <span class="payment-avatar" aria-hidden="true">${escapeHtml(initials(member.name))}</span>
+            <span class="payment-name">${escapeHtml(member.name)}<small>${escapeHtml(member.role)}</small></span>
+          </span>
+          <span class="payment-status">
+            <span class="status-text">${paid ? "Paid" : "Not paid"}</span>
+            <input id="paid-${escapeHtml(member.id)}" type="checkbox" data-member-id="${escapeHtml(member.id)}" ${paid ? "checked" : ""} ${isManager ? "" : "disabled"} />
+            <span class="custom-check" aria-hidden="true">✓</span>
+          </span>
+        </label>
+        ${isManager ? `<button class="remove-member-btn" type="button" data-remove-member-id="${escapeHtml(member.id)}" aria-label="Remove ${escapeHtml(member.name)}" title="Remove member">Remove</button>` : ""}
+      </div>
+    `;
     })
     .join("");
 
-  // Compute Top Scorers across group fixtures and knockout matches
-  try {
-    const scorerMap = {};
-
-    // group fixtures
-    ["A", "B"].forEach((g) => {
-      (state.fixtures[g] || []).flat().forEach((m) => {
-        (m.homeScorers || []).forEach((nm) => {
-          const name = (nm || "").trim();
-          if (!name) return;
-          scorerMap[name] = (scorerMap[name] || 0) + 1;
-        });
-
-        (m.awayScorers || []).forEach((nm) => {
-          const name = (nm || "").trim();
-          if (!name) return;
-          scorerMap[name] = (scorerMap[name] || 0) + 1;
-        });
-      });
-    });
-
-    // knockout
-    Object.values(state.knockout || {}).forEach((m) => {
-      if (!m) return;
-      (m.homeScorers || []).forEach((nm) => {
-        const name = (nm || "").trim();
-        if (!name) return;
-        scorerMap[name] = (scorerMap[name] || 0) + 1;
-      });
-      (m.awayScorers || []).forEach((nm) => {
-        const name = (nm || "").trim();
-        if (!name) return;
-        scorerMap[name] = (scorerMap[name] || 0) + 1;
-      });
-    });
-
-    const top = Object.entries(scorerMap)
-      .map(([name, goals]) => ({ name, goals }))
-      .sort((a, b) => b.goals - a.goals || a.name.localeCompare(b.name))
-      .slice(0, 10);
-
-    const out = document.getElementById("topScorers");
-
-    if (!out) return;
-
-    if (!top.length) {
-      out.innerHTML = `
-        <div class="table-card">
-          <div class="table-head">
-            <h3>TOP SCORERS</h3>
-            <span>LIVE</span>
-          </div>
-          <div class="table-wrap">
-            <div class="empty-state">No scorers recorded yet.</div>
-          </div>
-        </div>
-      `;
-    } else {
-      out.innerHTML = `
-        <div class="table-card">
-          <div class="table-head">
-            <h3>TOP SCORERS</h3>
-            <span>GOALS</span>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>PLAYER</th>
-                  <th>G</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${top
-                  .map(
-                    (t, i) => `
-                      <tr>
-                        <td class="rank ${i === 0 ? "top" : ""}">${i + 1}</td>
-                        <td style="text-align:left;padding-left:14px">${escapeHtml(t.name)}</td>
-                        <td>${t.goals}</td>
-                      </tr>
-                    `,
-                  )
-                  .join("")}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      `;
-    }
-  } catch (e) {
-    /* non-fatal */
-  }
+  $("#memberCount").textContent = members.length;
+  $("#monthlyFee").value = record.fee > 0 ? record.fee : "";
+  $("#monthlyFee").placeholder = "Set amount";
+  $("#monthlyFee").disabled = !isManager;
+  $("#monthlyExpense").value = record.expense > 0 ? record.expense : "";
+  $("#monthlyExpense").disabled = !isManager;
+  $("#addMemberForm").hidden = !isManager;
+  $("#submitPaymentsBtn").hidden = !isManager;
+  updateTotals();
+  updateSubmitState();
 }
 
-function qualification() {
-  const a = getStandings("A");
+function getCheckedIds() {
+  const checkedIds = [
+    ...document.querySelectorAll("#paymentList [data-member-id]:checked"),
+  ].map((checkbox) => checkbox.dataset.memberId);
+  const visibleMemberIds = new Set(
+    getMembersForMonth().map((member) => member.id),
+  );
+  const savedHiddenIds = getSavedRecord().paidIds.filter(
+    (id) => !visibleMemberIds.has(id),
+  );
 
-  const b = getStandings("B");
-
-  return {
-    a1: a[0]?.team || null,
-
-    a2: a[1]?.team || null,
-
-    b1: b[0]?.team || null,
-
-    b2: b[1]?.team || null,
-  };
+  return [...new Set([...savedHiddenIds, ...checkedIds])];
 }
 
-/* =========================================================
-   KNOCKOUT
-   ========================================================= */
-
-function resolveKnockout(match) {
-  if (!match.home || !match.away) return null;
-
-  if (match.winner) return getTeam(match.winner);
-
-  if (match.homeScore === "" || match.awayScore === "") return null;
-
-  const h = Number(match.homeScore);
-
-  const a = Number(match.awayScore);
-
-  if (h === a) return null;
-
-  return h > a ? getTeam(match.home) : getTeam(match.away);
+function sameIds(first, second) {
+  if (first.length !== second.length) return false;
+  const secondSet = new Set(second);
+  return first.every((id) => secondSet.has(id));
 }
 
-function renderBracket() {
-  const q = qualification();
+function updateTotals() {
+  const record = getSavedRecord();
+  const selectedMonthLabel = new Date(
+    `${activeMonth}-01T00:00:00`,
+  ).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+  const count = record.paidIds.length;
+  const monthIncome = count * record.fee;
+  const monthExpense = record.expense;
+  const ledgerMonths = Object.entries(state.payments).filter(
+    ([month, saved]) =>
+      month >= START_MONTH && saved && Array.isArray(saved.paidIds),
+  );
+  const overallIncome = ledgerMonths.reduce(
+    (sum, [, saved]) => sum + saved.paidIds.length * (Number(saved.fee) || 0),
+    0,
+  );
+  const overallExpense = ledgerMonths.reduce(
+    (sum, [, saved]) => sum + (Number(saved.expense) || 0),
+    0,
+  );
 
-  const sf1 = state.knockout.sf1;
-
-  const sf2 = state.knockout.sf2;
-
-  sf1.home = q.a1?.id || null;
-
-  sf1.away = q.b2?.id || null;
-
-  sf2.home = q.b1?.id || null;
-
-  sf2.away = q.a2?.id || null;
-
-  const sf1Winner = resolveKnockout(sf1);
-
-  const sf2Winner = resolveKnockout(sf2);
-
-  state.knockout.final.home = sf1Winner?.id || null;
-
-  state.knockout.final.away = sf2Winner?.id || null;
-
-  const final = state.knockout.final;
-
-  const champion = resolveKnockout(final);
-
-  $("#bracket").innerHTML = `
-
-    <div class="bracket-col left">
-
-      <div class="bracket-title">
-        SEMI-FINAL 01 · GROUP A WINNER VS GROUP B RUNNER-UP
-      </div>
-
-      ${bracketMatchHTML(sf1, "sf1")}
-
-    </div>
-
-    <div class="bracket-col final">
-
-      <div class="bracket-title">
-        THE FINAL
-      </div>
-
-      ${bracketMatchHTML(final, "final", true)}
-
-    </div>
-
-    <div class="bracket-col right">
-
-      <div class="bracket-title">
-        SEMI-FINAL 02 · GROUP B WINNER VS GROUP A RUNNER-UP
-      </div>
-
-      ${bracketMatchHTML(sf2, "sf2")}
-
-    </div>
-  `;
-
-  attachBracketListeners();
-
-  updateChampion(champion);
-
-  localPersist();
-
-  applyViewerMode();
+  $("#totalAmount").textContent = formatMoney(overallIncome);
+  $("#totalExpense").textContent = formatMoney(overallExpense);
+  $("#remainingAmount").textContent = formatMoney(
+    overallIncome - overallExpense,
+  );
+  $("#monthIncome").textContent = formatMoney(monthIncome);
+  $("#monthExpense").textContent = formatMoney(monthExpense);
+  $("#monthRemaining").textContent = formatMoney(monthIncome - monthExpense);
+  $("#monthFinanceTitle").textContent = selectedMonthLabel.toUpperCase();
+  $("#totalMeta").textContent =
+    `${count} of ${record.memberCount} members paid`;
 }
 
-function bracketMatchHTML(match, key, isFinal = false) {
-  const home = getTeam(match.home);
-
-  const away = getTeam(match.away);
-
-  const winner = match.winner;
-
-  const disabled = !home || !away ? "disabled" : "";
-
-  return `
-    <div class="bracket-match ${isFinal ? "final-card" : ""}">
-
-      <div class="bracket-team ${winner === match.home ? "winner" : ""}">
-
-        ${avatarHTML(home)}
-
-        <span>
-          ${escapeHtml(home?.name || "TBD")}
-        </span>
-
-        <input
-          data-ko-key="${key}"
-          data-ko-field="homeScorers"
-          type="text"
-          value="${(match.homeScorers || []).join(", ")}" 
-          ${disabled}
-          placeholder="Goal scorers"
-          class="bracket-scorer"
-          aria-label="${key} home scorers"
-        >
-
-        <span class="seed"></span>
-
-      </div>
-
-      <div class="bracket-team ${winner === match.away ? "winner" : ""}">
-
-        ${avatarHTML(away)}
-
-        <span>
-          ${escapeHtml(away?.name || "TBD")}
-        </span>
-
-        <input
-          data-ko-key="${key}"
-          data-ko-field="awayScorers"
-          type="text"
-          value="${(match.awayScorers || []).join(", ")}" 
-          ${disabled}
-          placeholder="Goal scorers"
-          class="bracket-scorer"
-          aria-label="${key} away scorers"
-        >
-
-        <span class="seed"></span>
-
-      </div>
-
-      <div class="bracket-score">
-
-        <input
-          data-ko-key="${key}"
-          data-ko-field="homeScore"
-          inputmode="numeric"
-          maxlength="2"
-          value="${match.homeScore}"
-          ${disabled}
-          aria-label="${key} home score"
-        >
-
-        <span>:</span>
-
-        <input
-          data-ko-key="${key}"
-          data-ko-field="awayScore"
-          inputmode="numeric"
-          maxlength="2"
-          value="${match.awayScore}"
-          ${disabled}
-          aria-label="${key} away score"
-        >
-
-        <!-- scorers moved into bracket team blocks -->
-
-        <button
-          data-ko-save="${key}"
-          ${disabled}
-        >
-          ${winner ? "Update" : "Save"}
-        </button>
-
-      </div>
-
-    </div>
-  `;
-}
-
-function attachBracketListeners() {
-  $$("[data-ko-save]").forEach((btn) =>
-    btn.addEventListener("click", () => {
-      if (blockViewerEdit("Viewer mode: knockout scores cannot be edited."))
-        return;
-
-      const key = btn.dataset.koSave;
-
-      const match = state.knockout[key];
-
-      const h = document
-        .querySelector(`[data-ko-key="${key}"][data-ko-field="homeScore"]`)
-        .value.trim();
-
-      const a = document
-        .querySelector(`[data-ko-key="${key}"][data-ko-field="awayScore"]`)
-        .value.trim();
-
-      // scorer fields (comma separated)
-      const hs = document
-        .querySelector(`[data-ko-key="${key}"][data-ko-field="homeScorers"]`)
-        ?.value.trim();
-
-      const as = document
-        .querySelector(`[data-ko-key="${key}"][data-ko-field="awayScorers"]`)
-        ?.value.trim();
-
-      if (h === "" || a === "") {
-        toast("Enter both knockout scores.");
-
-        return;
-      }
-
-      if (Number(h) === Number(a)) {
-        toast(
-          "A knockout match cannot end level here. Enter a decisive result.",
-        );
-
-        return;
-      }
-
-      match.homeScore = Number(h);
-
-      match.awayScore = Number(a);
-
-      match.homeScorers = hs
-        ? hs
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean)
-        : [];
-
-      match.awayScorers = as
-        ? as
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean)
-        : [];
-
-      match.winner = Number(h) > Number(a) ? match.home : match.away;
-
-      persist("Knockout result saved · syncing…");
-
-      renderBracket();
-
-      toast(
-        key === "final"
-          ? "Champion crowned and synced!"
-          : "Winner advanced to the next round.",
-      );
-    }),
+function hasUnsavedChanges() {
+  const saved = getSavedRecord();
+  const feeValue = Number($("#monthlyFee").value) || 0;
+  const expenseValue = Number($("#monthlyExpense").value) || 0;
+  return (
+    !sameIds(getCheckedIds(), saved.paidIds) ||
+    feeValue !== saved.fee ||
+    expenseValue !== saved.expense
   );
 }
 
-function updateChampion(champion) {
-  const name = $("#championName");
-
-  const sub = $("#championSub");
-
-  if (champion) {
-    name.innerHTML = `${escapeHtml(champion.name)}<br><em>ARE CHAMPIONS.</em>`;
-
-    sub.textContent = "UFC Kuthiradam tournament champions";
-  } else {
-    name.innerHTML = "THE CHAMPION<br><em>IS WAITING.</em>";
-
-    sub.textContent = "Complete the knockout stage to crown the winner.";
-  }
+function updateSubmitState() {
+  const changed = hasUnsavedChanges();
+  const button = $("#submitPaymentsBtn");
+  button.disabled = !isManager || !cloudReady || !changed;
+  $("#submitHint").textContent = !isManager
+    ? "Read-only view. Open the club manager URL to record payment updates."
+    : changed
+      ? "Payment status changed. Review it and submit the monthly record."
+      : "Mark or unmark at least one member to submit changes.";
 }
-
-/* =========================================================
-   MAIN RENDER
-   ========================================================= */
 
 function renderAll() {
-  renderTeams();
-  renderGroups();
-  renderFixtures();
-  renderStandings();
-  renderBracket();
-
-  $("#statTeams").textContent = state.teams.length;
-
-  $("#drawHint").textContent = state.groups.A.length
-    ? "Groups drawn in entry order. First 5 teams are in Group A; next 5 are in Group B."
-    : "Enter all ten teams above to activate the draw.";
-
-  $("#roomCodeLabel").textContent = `ROOM: ${ROOM_ID.toUpperCase()}`;
-
-  applyViewerMode();
+  renderPayments();
 }
 
-/* =========================================================
-   RESET
-   ========================================================= */
+$("#monthPicker").value = currentMonth;
+$("#monthPicker").min = START_MONTH;
+renderAll();
 
-async function resetTournament() {
-  if (blockViewerEdit("Viewer mode: tournament reset is disabled.")) return;
-
-  if (
-    !confirm(
-      "Reset all teams, groups, fixtures, scores and shared tournament data?",
-    )
-  )
-    return;
-
-  state = clone(defaultState);
-
-  localStorage.removeItem(STORAGE_KEY);
-
-  renderAll();
-
-  if (cloudReady) {
-    await syncStateToCloud();
-  } else {
-    persist("Fresh tournament");
-  }
-
-  toast("Tournament reset for this shared room.");
-
-  window.scrollTo({
-    top: 0,
-    behavior: "smooth",
-  });
-}
-
-/* =========================================================
-   COPY VIEWER LINK
-   ========================================================= */
-
-async function copyLiveLink() {
+$("#copyManagerLinkBtn").addEventListener("click", async () => {
   const url = new URL(window.location.href);
-
-  url.searchParams.set("tournament", ROOM_ID);
-
-  // THIS MAKES THE COPIED LINK READ-ONLY
-  url.searchParams.set("mode", "view");
-
+  url.searchParams.set("manage", "subscriptions");
   try {
     await navigator.clipboard.writeText(url.toString());
-
-    toast("Viewer link copied.");
+    toast("Manager link copied.");
   } catch {
-    window.prompt("Copy this viewer link:", url.toString());
+    window.prompt("Copy this club manager link:", url.toString());
   }
-}
-
-/* =========================================================
-   EVENT LISTENERS
-   ========================================================= */
-
-$("#saveTeamsBtn").addEventListener("click", saveTeams);
-
-$("#fillDemoBtn").addEventListener("click", fillDemo);
-
-$("#drawGroupsBtn").addEventListener("click", drawGroups);
-
-$("#regenerateFixturesBtn").addEventListener("click", regenerateFixtures);
-
-$("#resetBtn").addEventListener("click", resetTournament);
-
-$("#copyLinkBtn").addEventListener("click", copyLiveLink);
-
-$("#startSetupBtn").addEventListener("click", () =>
-  document.querySelector("#setup").scrollIntoView({
-    behavior: "smooth",
-  }),
-);
-
-$("#scrollFixturesBtn").addEventListener("click", () =>
-  document.querySelector("#fixtures").scrollIntoView({
-    behavior: "smooth",
-  }),
-);
-
-$("#fixtureTabs").addEventListener("click", (e) => {
-  const btn = e.target.closest(".tab");
-
-  if (!btn) return;
-
-  activeGroup = btn.dataset.group;
-
-  $$(".tab").forEach((x) => x.classList.toggle("active", x === btn));
-
-  renderFixtures();
 });
 
-/* =========================================================
-   START APPLICATION
-   ========================================================= */
+$("#monthPicker").addEventListener("change", (event) => {
+  const changed = hasUnsavedChanges();
+  if (
+    changed &&
+    !window.confirm("Discard the unsaved payment, fee, and expense changes?")
+  ) {
+    event.target.value = activeMonth;
+    return;
+  }
 
-renderAll();
+  activeMonth =
+    event.target.value < START_MONTH
+      ? START_MONTH
+      : event.target.value || currentMonth;
+  event.target.value = activeMonth;
+  renderPayments();
+});
+
+$("#monthlyFee").addEventListener("input", updateSubmitState);
+$("#monthlyExpense").addEventListener("input", updateSubmitState);
+
+$("#paymentList").addEventListener("change", (event) => {
+  if (!isManager) return;
+  if (!event.target.matches("[data-member-id]")) return;
+
+  const row = event.target.closest(".payment-row");
+  const paid = event.target.checked;
+  row.classList.toggle("is-paid", paid);
+  row.querySelector(".status-text").textContent = paid ? "Paid" : "Not paid";
+  updateSubmitState();
+});
+
+$("#paymentList").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-remove-member-id]");
+  if (!button || !isManager) return;
+
+  const member = state.members.find(
+    (candidate) => candidate.id === button.dataset.removeMemberId,
+  );
+  if (!member) return;
+  const monthLabel = new Date(`${activeMonth}-01T00:00:00`).toLocaleDateString(
+    "en-IN",
+    { month: "long", year: "numeric" },
+  );
+  if (!(await confirmMemberRemoval(member.name, monthLabel))) return;
+
+  const previousState = cloneState(state);
+  member.leftMonth = activeMonth;
+  persist();
+  renderAll();
+  if (await syncStateToCloud()) {
+    toast(
+      `${member.name} removed starting ${monthLabel}. Past records were kept.`,
+    );
+  } else {
+    state = previousState;
+    persist();
+    renderAll();
+    toast("Member removal was not saved to Supabase.");
+  }
+});
+
+$("#submitPaymentsBtn").addEventListener("click", async () => {
+  if (!isManager) return;
+  const paidIds = getCheckedIds();
+  if (!hasUnsavedChanges()) {
+    updateSubmitState();
+    return;
+  }
+
+  const fee = Number($("#monthlyFee").value);
+  const expense = Number($("#monthlyExpense").value || 0);
+  if (!Number.isFinite(fee) || fee < 0 || (paidIds.length > 0 && fee <= 0)) {
+    toast("Enter a subscription amount greater than ₹0 when marking payments.");
+    $("#monthlyFee").focus();
+    return;
+  }
+  if (!Number.isFinite(expense) || expense < 0) {
+    toast("Enter a valid monthly expense of ₹0 or more.");
+    $("#monthlyExpense").focus();
+    return;
+  }
+
+  const previousState = cloneState(state);
+  state.payments[activeMonth] = {
+    paidIds,
+    fee,
+    expense,
+    memberCount: getMembersForMonth().length,
+    submittedAt: new Date().toISOString(),
+  };
+  persist();
+  renderPayments();
+  if (await syncStateToCloud()) {
+    toast(
+      `Monthly record saved · ${formatMoney(paidIds.length * fee)} collected, ${formatMoney(expense)} expenses.`,
+    );
+  } else {
+    state = previousState;
+    persist();
+    renderAll();
+    toast("Payment changes were not saved to Supabase.");
+  }
+});
+
+$("#addMemberForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!isManager) return;
+  const input = $("#newMemberName");
+  const name = input.value.trim();
+  if (!name) {
+    input.focus();
+    return;
+  }
+
+  if (
+    getMembersForMonth().some(
+      (member) => member.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
+    )
+  ) {
+    toast("That member is already on the list.");
+    input.focus();
+    return;
+  }
+
+  const previousState = cloneState(state);
+  state.members.push({
+    id: `member-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    name,
+    role: "Club Member",
+    joinMonth: activeMonth,
+  });
+  const activeRecord = state.payments[activeMonth];
+  if (activeRecord && Array.isArray(activeRecord.paidIds)) {
+    activeRecord.memberCount = getMembersForMonth().length;
+  }
+  persist();
+  input.value = "";
+  renderAll();
+  if (await syncStateToCloud()) {
+    const monthLabel = new Date(
+      `${activeMonth}-01T00:00:00`,
+    ).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+    toast(`${name} added from ${monthLabel}.`);
+  } else {
+    state = previousState;
+    persist();
+    renderAll();
+    toast("Member was not saved to Supabase.");
+  }
+});
+
 initCloud();

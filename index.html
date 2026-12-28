@@ -3,17 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#080808" />
+    <meta name="theme-color" content="#102b63" />
     <meta
       name="description"
-      content="UFC Kuthiradam Football Tournament Manager — draw groups, generate fixtures, track standings and crown a champion."
+      content="UFC Kuthiradam Arts & Sports Club — meet the committee and keep track of monthly membership subscriptions."
     />
-    <title>UFC Kuthiradam — Tournament Manager</title>
+    <title>UFC Kuthiradam — Arts &amp; Sports Club</title>
     <link rel="icon" href="assets/ufc-monogram.jpg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="style.css" />
@@ -21,247 +21,335 @@
     <script src="supabase-config.js"></script>
   </head>
   <body>
-    <div class="grain"></div>
-    <div class="app-shell">
+    <div class="site-shell" id="top">
       <header class="topbar">
         <a class="brand" href="#top" aria-label="UFC Kuthiradam home">
-          <img src="assets/ufc-monogram.jpg" alt="UFC monogram" />
-          <div>
-            <strong>UFC KUTHIRADAM</strong>
-            <span>ARTS &amp; SPORTS CLUB</span>
-          </div>
+          <img src="assets/ufc-monogram.jpg" alt="UFC Kuthiradam monogram" />
+          <span class="brand-copy"
+            ><strong>UFC KUTHIRADAM</strong
+            ><small>ARTS &amp; SPORTS CLUB</small></span
+          >
         </a>
-        <nav class="topnav" aria-label="Main navigation">
-          <a href="#setup">Teams</a>
-          <a href="#groups">Groups</a>
-          <a href="#fixtures">Fixtures</a>
-          <a href="#knockout">Knockout</a>
+        <nav class="main-nav" aria-label="Main navigation">
+          <a href="#about">About</a><a href="#committee">Committee</a
+          ><a href="#subscriptions">Subscriptions</a>
         </nav>
-        <div class="top-actions">
-          <span class="save-state" id="saveState"
-            ><i></i> <span id="saveStateText">Connecting…</span></span
-          >
-          <button
-            class="icon-btn"
-            id="resetBtn"
-            title="Reset tournament"
-            aria-label="Reset tournament"
-          >
-            ↺
-          </button>
-        </div>
+        <a class="nav-cta" href="#subscriptions"
+          >Manage subscriptions <span>↗</span></a
+        >
       </header>
 
-      <main id="top">
-        <section class="hero section-pad">
+      <main>
+        <section class="hero" aria-labelledby="hero-title">
           <div class="hero-copy">
-            <div class="eyebrow">
-              <span></span> FOOTBALL TOURNAMENT CONTROL ROOM
-            </div>
-            <h1>PLAY. <em>COMPETE.</em><br />MAKE HISTORY.</h1>
+            <div class="eyebrow"><span></span> COMMUNITY · CULTURE · SPORT</div>
+            <h1 id="hero-title">Together, we<br />make <em>community.</em></h1>
             <p>
-              Run the UFC Kuthiradam tournament from one beautiful, mobile-first
-              dashboard. Set your ten teams, draw two groups, generate every
-              fixture and take the competition all the way to the final.
+              A home for arts, sports and the people of Kuthiradam. Meet the
+              committee and keep our club moving forward, together.
             </p>
             <div class="hero-actions">
-              <button class="btn btn-primary" id="startSetupBtn">
-                Set up tournament <span>→</span>
-              </button>
-              <button class="btn btn-ghost" id="scrollFixturesBtn">
-                View competition <span>↓</span>
-              </button>
+              <a class="button button-primary" href="#subscriptions"
+                >Monthly subscriptions <span>↓</span></a
+              >
+              <a class="text-link" href="#committee"
+                >Meet the committee <span>↗</span></a
+              >
+            </div>
+            <div class="hero-footnote">
+              <span class="hero-dot"></span> CLUB COMMITTEE · 2026—27
             </div>
           </div>
-          <div class="hero-crest-wrap">
-            <div class="hero-glow"></div>
+          <div class="hero-art" aria-label="UFC Kuthiradam club crest">
+            <div class="art-halo"></div>
             <img
-              class="hero-crest"
-              src="assets/ufc-kuthiradam-logo.jpg"
-              alt="UFC Kuthiradam crest"
+              src="IMG_8296.jpg"
+              alt="UFC Kuthiradam Arts and Sports Club logo"
             />
-            <div class="hero-badge"><b>10</b><span>TEAMS</span></div>
-          </div>
-        </section>
-
-        <section class="stat-strip section-pad">
-          <div class="stat">
-            <span class="stat-label">TEAMS</span><b id="statTeams">10</b
-            ><small>ready to enter</small>
-          </div>
-          <div class="stat">
-            <span class="stat-label">GROUPS</span><b>2</b
-            ><small>five teams each</small>
-          </div>
-          <div class="stat">
-            <span class="stat-label">GROUP GAMES</span><b>20</b
-            ><small>round-robin matches</small>
-          </div>
-          <div class="stat">
-            <span class="stat-label">FINALS</span><b>3</b
-            ><small>2 semis + final</small>
-          </div>
-        </section>
-
-        <section class="section-pad" id="setup">
-          <div class="section-heading">
-            <div>
-              <div class="eyebrow"><span></span> STEP 01</div>
-              <h2>ENTER THE <em>TEAMS</em></h2>
+            <div class="art-caption">
+              <span>UFC</span><i></i><span>KUTHIRADAM</span>
             </div>
-            <p>
-              Give every team a name and an optional crest/photo. Images are
-              compressed and synced with the shared tournament. A local cache is
-              also kept for resilience.
-            </p>
           </div>
+          <div class="hero-bottomline">
+            <span>EST. KUTHIRADAM</span><span>ARTS &amp; SPORTS CLUB</span
+            ><span>2026 — 27</span>
+          </div>
+        </section>
 
-          <div class="shared-toolbar">
-            <div>
-              <span class="live-dot"></span
-              ><strong>LIVE SHARED TOURNAMENT</strong>
-              <span class="shared-note" id="syncStatus"
-                >Connecting to shared database…</span
+        <section class="intro section-wrap" id="about">
+          <div class="section-kicker">01 / OUR CLUB</div>
+          <div class="intro-content">
+            <h2>More than a club.<br /><em>A place to belong.</em></h2>
+            <div class="intro-text">
+              <p>
+                UFC Kuthiradam brings people together through sport, creativity
+                and service. Our club is built by its members and strengthened
+                by the community around us.
+              </p>
+              <a class="underlined-link" href="#committee"
+                >Get to know our team <span>→</span></a
               >
             </div>
-            <div class="shared-actions">
-              <span class="room-code" id="roomCodeLabel"
-                >ROOM: UFC-KUTHIRADAM-2026</span
-              >
-              <button class="btn btn-small btn-ghost" id="copyLinkBtn">
-                Copy live link
-              </button>
-            </div>
           </div>
-          <div class="setup-toolbar">
-            <div class="toolbar-note">
-              <span class="dot"></span> 10 team slots · JPG, PNG or WebP
-            </div>
-            <div class="toolbar-actions">
-              <button class="btn btn-small btn-ghost" id="fillDemoBtn">
-                Fill demo teams
-              </button>
-              <button class="btn btn-small btn-primary" id="saveTeamsBtn">
-                Save teams
-              </button>
-            </div>
+          <div class="value-row">
+            <article>
+              <span class="value-index">01</span>
+              <h3>Arts</h3>
+              <p>Creating space for expression, culture and local talent.</p>
+            </article>
+            <article>
+              <span class="value-index">02</span>
+              <h3>Sports</h3>
+              <p>Building teamwork, healthy habits and a love of play.</p>
+            </article>
+            <article>
+              <span class="value-index">03</span>
+              <h3>Community</h3>
+              <p>
+                Bringing neighbours together and making a positive difference.
+              </p>
+            </article>
           </div>
-          <div class="team-grid" id="teamGrid"></div>
         </section>
 
-        <section class="draw-section section-pad" id="groups">
-          <div class="section-heading light">
-            <div>
-              <div class="eyebrow"><span></span> STEP 02</div>
-              <h2>DRAW THE <em>GROUPS</em></h2>
+        <section class="committee-section" id="committee">
+          <div class="section-wrap">
+            <div class="section-kicker light-kicker">
+              02 / THE PEOPLE BEHIND THE CLUB
             </div>
-            <p>
-              Keep the first five entered teams in Group A and the next five in
-              Group B. Fixtures are shared live with every device using this
-              tournament link.
-            </p>
-          </div>
-          <div class="draw-panel">
-            <div class="draw-orbit orbit-one"></div>
-            <div class="draw-orbit orbit-two"></div>
-            <div class="draw-content">
-              <span class="draw-label">UFC KUTHIRADAM • OFFICIAL DRAW</span>
-              <div class="draw-groups-preview">
-                <div><span>A</span><b>5 teams</b></div>
-                <div class="vs">VS</div>
-                <div><span>B</span><b>5 teams</b></div>
+            <div class="committee-heading">
+              <div>
+                <h2>Meet our <em>committee.</em></h2>
+                <p>Serving UFC Kuthiradam Arts &amp; Sports Club · 2026—27</p>
               </div>
-              <button class="btn btn-gold" id="drawGroupsBtn">
-                <span class="shuffle-icon">⤨</span> Draw groups
+              <span class="committee-mark">UFC<br />KTM <b>✳</b></span>
+            </div>
+            <figure class="committee-poster">
+              <img
+                src="IMG_8297.jpg"
+                alt="UFC Kuthiradam club committee for 2026–27, with member names and portraits"
+              />
+              <figcaption>
+                <span>UFC KUTHIRADAM</span> · CLUB COMMITTEE · 2026—27
+              </figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <section class="subscriptions section-wrap" id="subscriptions">
+          <div class="section-kicker">03 / MEMBER SUBSCRIPTIONS</div>
+          <div class="subscription-heading">
+            <div>
+              <h2>Every contribution<br />keeps us <em>going.</em></h2>
+              <p>
+                Track registered members’ payments and expenses from January
+                2027 onward, then submit each month’s updated record.
+              </p>
+            </div>
+          </div>
+          <div
+            class="finance-summaries"
+            id="monthlyTotal"
+            aria-live="polite"
+            hidden
+          >
+            <section
+              class="finance-summary"
+              aria-labelledby="overallFinanceTitle"
+            >
+              <h3 id="overallFinanceTitle">OVERALL TOTAL · JAN 2027 ONWARD</h3>
+              <div class="finance-values">
+                <div>
+                  <span>Collected</span><strong id="totalAmount">₹0</strong>
+                </div>
+                <div>
+                  <span>Expenses</span><strong id="totalExpense">₹0</strong>
+                </div>
+                <div>
+                  <span>Remaining</span><strong id="remainingAmount">₹0</strong>
+                </div>
+              </div>
+            </section>
+            <section
+              class="finance-summary month-summary"
+              aria-labelledby="monthFinanceTitle"
+            >
+              <h3 id="monthFinanceTitle">SELECTED MONTH</h3>
+              <div class="finance-values">
+                <div>
+                  <span>Collected</span><strong id="monthIncome">₹0</strong>
+                </div>
+                <div>
+                  <span>Expenses</span><strong id="monthExpense">₹0</strong>
+                </div>
+                <div>
+                  <span>Remaining</span><strong id="monthRemaining">₹0</strong>
+                </div>
+              </div>
+              <small id="totalMeta">0 of 0 members paid</small>
+            </section>
+          </div>
+
+          <div class="access-card" id="accessPanel">
+            <div class="access-copy">
+              <span class="access-icon">↗</span>
+              <div>
+                <h3 id="accessTitle">Shared club ledger</h3>
+                <p id="accessDescription">
+                  Loading the shared member records from Supabase…
+                </p>
+              </div>
+            </div>
+            <div class="access-actions">
+              <p
+                class="cloud-status"
+                id="cloudStatus"
+                role="status"
+                aria-live="polite"
+              >
+                Connecting to the cloud…
+              </p>
+              <button
+                class="button button-outline"
+                id="copyManagerLinkBtn"
+                type="button"
+                hidden
+              >
+                Copy manager link <span>↗</span>
               </button>
-              <p class="draw-hint" id="drawHint">
-                Enter all ten teams above to activate the draw.
+            </div>
+          </div>
+
+          <div class="tracker-card" id="trackerCard" hidden>
+            <div class="tracker-toolbar">
+              <label class="field-label" for="monthPicker"
+                >MONTH &amp; YEAR<input id="monthPicker" type="month"
+              /></label>
+              <label class="field-label fee-field" for="monthlyFee"
+                >SUBSCRIPTION PER MEMBER<span class="currency-input"
+                  ><span>₹</span
+                  ><input
+                    id="monthlyFee"
+                    type="number"
+                    min="0"
+                    step="1"
+                    inputmode="decimal" /></span
+              ></label>
+              <label class="field-label expense-field" for="monthlyExpense"
+                >TOTAL EXPENSES THIS MONTH<span class="currency-input"
+                  ><span>₹</span
+                  ><input
+                    id="monthlyExpense"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    inputmode="decimal"
+                    placeholder="0" /></span
+              ></label>
+              <div class="roster-count">
+                <span class="roster-count-icon">✓</span
+                ><span><b id="memberCount">0</b> members</span>
+              </div>
+            </div>
+            <form id="addMemberForm" class="add-member-form">
+              <label class="sr-only" for="newMemberName">New member name</label>
+              <input
+                id="newMemberName"
+                type="text"
+                maxlength="60"
+                placeholder="Add a club member…"
+                required
+              />
+              <button class="button button-outline" type="submit">
+                Add member <span>+</span>
+              </button>
+              <small class="member-add-note"
+                >New members are included starting from the selected
+                month.</small
+              >
+            </form>
+            <div class="member-list-heading">
+              <span>MEMBER</span><span>PAYMENT STATUS</span>
+            </div>
+            <div class="payment-list" id="paymentList"></div>
+            <div class="tracker-footer">
+              <p id="submitHint" aria-live="polite">
+                Mark or unmark at least one member to submit changes.
               </p>
+              <button
+                class="button button-submit"
+                id="submitPaymentsBtn"
+                type="button"
+                disabled
+              >
+                Submit monthly record <span>→</span>
+              </button>
             </div>
-          </div>
-          <div class="groups-grid" id="groupsGrid"></div>
-        </section>
-
-        <section class="section-pad" id="fixtures">
-          <div class="section-heading">
-            <div>
-              <div class="eyebrow"><span></span> STEP 03</div>
-              <h2>FIXTURES &amp; <em>RESULTS</em></h2>
-            </div>
-            <p>
-              Every team plays every other team in its group once. Enter scores
-              to update the tables automatically.
-            </p>
-          </div>
-          <div class="fixture-toolbar">
-            <div class="tabs" id="fixtureTabs">
-              <button class="tab active" data-group="A">GROUP A</button>
-              <button class="tab" data-group="B">GROUP B</button>
-            </div>
-            <button class="btn btn-small btn-ghost" id="regenerateFixturesBtn">
-              ↻ Regenerate fixtures
-            </button>
-          </div>
-          <div class="rounds" id="rounds"></div>
-        </section>
-
-        <section class="standings-section section-pad">
-          <div class="section-heading">
-            <div>
-              <div class="eyebrow"><span></span> LIVE TABLES</div>
-              <h2>GROUP <em>STANDINGS</em></h2>
-            </div>
-            <p>
-              Three points for a win, one for a draw. Top two from each group
-              qualify for the semi-finals.
-            </p>
-          </div>
-          <div class="standings-grid" id="standingsGrid"></div>
-          <div id="topScorers" style="margin-top: 18px"></div>
-        </section>
-
-        <section class="knockout-section section-pad" id="knockout">
-          <div class="section-heading light">
-            <div>
-              <div class="eyebrow"><span></span> STEP 04</div>
-              <h2>THE <em>ROAD TO GLORY</em></h2>
-            </div>
-            <p>
-              Group winners face the opposite group runners-up. Winners advance
-              automatically to the final.
-            </p>
-          </div>
-          <div class="bracket" id="bracket"></div>
-        </section>
-
-        <section class="champion-section section-pad" id="championSection">
-          <div class="champion-card" id="championCard">
-            <div class="champion-rays"></div>
-            <div class="champion-content">
-              <img src="assets/ufc-monogram.jpg" alt="UFC" />
-              <span class="eyebrow">UFC KUTHIRADAM CHAMPIONSHIP</span>
-              <h2 id="championName">THE CHAMPION<br /><em>IS WAITING.</em></h2>
-              <p id="championSub">
-                Complete the knockout stage to crown the winner.
-              </p>
+            <div class="storage-note">
+              <span>●</span> Subscription records are saved to the shared club
+              ledger.
             </div>
           </div>
         </section>
       </main>
 
-      <footer class="footer section-pad">
-        <div class="footer-brand">
-          <img src="assets/ufc-monogram.jpg" alt="UFC monogram" />
-          <div>
-            <strong>UFC KUTHIRADAM</strong><span>ARTS &amp; SPORTS CLUB</span>
-          </div>
-        </div>
-        <div class="footer-copy">
-          Shared tournament manager · Live data synced across devices
-        </div>
-        <div class="footer-year">2026</div>
+      <footer class="footer">
+        <a class="brand footer-brand" href="#top"
+          ><img src="assets/ufc-monogram.jpg" alt="" /><span class="brand-copy"
+            ><strong>UFC KUTHIRADAM</strong
+            ><small>ARTS &amp; SPORTS CLUB</small></span
+          ></a
+        >
+        <span class="footer-message"
+          >Made by the community, for the community.</span
+        >
+        <a
+          class="instagram-link"
+          href="https://www.instagram.com/tm____ufc/"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Visit UFC Kuthiradam on Instagram"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="5" />
+            <circle cx="12" cy="12" r="4" />
+            <circle class="instagram-dot" cx="17.5" cy="6.5" r="1" />
+          </svg>
+          Instagram <span>↗</span>
+        </a>
+        <a class="back-top" href="#top">BACK TO TOP ↑</a>
       </footer>
     </div>
+    <dialog
+      class="remove-member-dialog"
+      id="removeMemberDialog"
+      aria-labelledby="removeMemberTitle"
+      aria-describedby="removeMemberDescription"
+    >
+      <div class="remove-dialog-content">
+        <span class="remove-dialog-icon" aria-hidden="true">−</span>
+        <p class="remove-dialog-eyebrow">MEMBER ROSTER</p>
+        <h2 id="removeMemberTitle">Remove this member?</h2>
+        <p id="removeMemberDescription" class="remove-dialog-description"></p>
+        <div class="remove-dialog-actions">
+          <button
+            class="remove-dialog-cancel"
+            id="cancelRemoveMemberBtn"
+            type="button"
+            autofocus
+          >
+            Keep member
+          </button>
+          <button
+            class="remove-dialog-confirm"
+            id="confirmRemoveMemberBtn"
+            type="button"
+          >
+            Remove member
+          </button>
+        </div>
+      </div>
+    </dialog>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script src="app.js"></script>
   </body>

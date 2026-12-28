@@ -1,49 +1,33 @@
-# UFC Kuthiradam Tournament Manager
+# UFC Kuthiradam Arts & Sports Club
 
-A mobile-first football tournament manager for **UFC Kuthiradam Arts & Sports Club**.
+A responsive club website featuring the 2026–27 committee and a monthly membership-subscription tracker.
 
 ## Features
 
-- 10 editable teams with team images/crests.
-- **No group randomization:** first 5 entered teams go to Group A; next 5 go to Group B.
-- Five-matchday round robin in each group.
-- Live standings with P/W/D/L/GD/PTS.
-- Top two from each group qualify for the semi-finals.
-- Semi-finals and final with score entry and automatic advancement.
-- Champion display.
-- Responsive mobile UI.
-- LocalStorage cache for offline resilience.
-- **Supabase shared cloud state:** the same tournament room can be opened on multiple phones.
-- Supabase Realtime updates open screens when another device changes the tournament.
-- Team images are compressed before being stored in the tournament state.
+- Club colors and branding based on the updated crest.
+- Committee names and roles shown alongside the supplied committee poster.
+- Add members as they physically register with the club.
+- Track subscriptions from January 2027 onward, set a monthly subscription amount, and mark members as paid.
+- Record monthly expenses in manager mode.
+- The submit button stays disabled until at least one payment checkbox changes.
+- Monthly and overall collected, expense, and remaining balances are calculated from the shared Supabase ledger.
+- The base website URL is read-only; the manager URL enables roster and payment editing without sign-in.
+- Local storage is used as a browser cache; Supabase is the source of truth.
 
-## Shared mode setup
+## Subscription tracker
 
-See **SUPABASE_SETUP.md** for the exact SQL and configuration steps.
+Open the manager URL by adding `?manage=subscriptions` to the site’s base URL. Then add physically registered members, select a month from January 2027 onward, set the subscription amount per member, enter that month’s expenses, check members who have paid (or uncheck a correction), and submit the monthly record. Overall totals sum saved monthly records from January 2027 onward; the selected-month totals show that month’s collections, expenses, and remaining balance.
 
-You must set the values in `supabase-config.js` before the cloud sharing works.
+**Security note:** the manager URL is a convenience, not a password. Anonymous Supabase read/write access is required for this no-sign-in workflow, so anyone with the project URL/key can potentially change records. See [SUPABASE_SETUP.md](SUPABASE_SETUP.md). Local browser cache is not a backup; Supabase holds the shared record.
 
-The default shared room is:
+The initial roster is based on the committee poster. The manager can add other club members in the subscriptions section as they register.
 
-`ufc-kuthiradam-2026`
+See [SUPABASE_SETUP.md](SUPABASE_SETUP.md) for table creation, access policies, and account setup.
 
-A custom room can be selected with:
+## Deploy with GitHub Pages
 
-`?tournament=your-room-code`
+1. Upload the contents of this folder to the repository, keeping `index.html` at the root.
+2. Open **Settings → Pages**.
+3. Choose **Deploy from a branch**, select `main` and `/ (root)`, then save.
 
-Use the website's **Copy live link** button to share the exact room URL.
-
-## GitHub Pages
-
-1. Create a GitHub repository.
-2. Upload the contents of this folder, keeping `index.html` in the root.
-3. Open **Settings → Pages**.
-4. Select **Deploy from a branch**.
-5. Choose `main` and `/ (root)`.
-6. Save and open the generated GitHub Pages URL.
-
-## Security note
-
-The simple setup SQL intentionally permits anonymous read/write for easy public tournament operation. It is suitable for a trusted organizer/event board, but it is **not secure against malicious edits**. For a production event, add Supabase Authentication and restrict write policies to the organizer account while leaving public read access enabled.
-
-Never put a Supabase service-role/secret key in the browser.
+The club crest and committee poster are `IMG_8296.jpg` and `IMG_8297.jpg` in the repository root.
