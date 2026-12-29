@@ -671,6 +671,7 @@ img {
 }
 .field-label > input,
 .currency-input {
+  box-sizing: border-box;
   height: 43px;
   min-width: 190px;
   border: 1px solid #dfe6e2;
@@ -1349,9 +1350,12 @@ img {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
+    width: 100%;
+    min-width: 0;
   }
   .tracker-toolbar > .field-label {
     width: 100%;
+    min-width: 0;
   }
   .fee-field,
   .expense-field {
@@ -1359,8 +1363,18 @@ img {
   }
   .field-label > input,
   .currency-input {
+    box-sizing: border-box;
     min-width: 0;
     width: 100%;
+    max-width: 100%;
+  }
+  #monthPicker {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    font-size: 16px;
   }
   .roster-count {
     grid-column: 1;
