@@ -434,8 +434,28 @@ function renderAll() {
   renderPayments();
 }
 
-$("#monthPicker").value = currentMonth;
-$("#monthPicker").min = START_MONTH;
+function populateMonthPicker() {
+  const picker = $("#monthPicker");
+  const startYear = Number(START_MONTH.slice(0, 4));
+  const finalYear = Math.max(today.getFullYear() + 10, startYear + 10);
+  const options = [];
+
+  for (let year = startYear; year <= finalYear; year += 1) {
+    for (let month = 1; month <= 12; month += 1) {
+      const value = `${year}-${String(month).padStart(2, "0")}`;
+      const label = new Date(year, month - 1, 1).toLocaleDateString("en-IN", {
+        month: "long",
+        year: "numeric",
+      });
+      options.push(`<option value="${value}">${label}</option>`);
+    }
+  }
+
+  picker.innerHTML = options.join("");
+  picker.value = currentMonth;
+}
+
+populateMonthPicker();
 renderAll();
 
 $("#copyManagerLinkBtn").addEventListener("click", async () => {

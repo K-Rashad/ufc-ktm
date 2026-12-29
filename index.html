@@ -223,8 +223,14 @@
           <div class="tracker-card" id="trackerCard" hidden>
             <div class="tracker-toolbar">
               <label class="field-label" for="monthPicker"
-                >MONTH &amp; YEAR<input id="monthPicker" type="month"
-              /></label>
+                >MONTH &amp; YEAR<span class="month-picker-control">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="3.5" y="5" width="17" height="16" rx="2" />
+                    <path d="M7.5 3v4M16.5 3v4M3.5 10h17" />
+                  </svg>
+                  <select id="monthPicker" aria-label="Month and year"></select>
+                </span>
+              </label>
               <label class="field-label fee-field" for="monthlyFee"
                 >SUBSCRIPTION PER MEMBER<span class="currency-input"
                   ><span>₹</span
